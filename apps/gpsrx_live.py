@@ -72,10 +72,26 @@ def main():
         src.set_gain(0, a.gain)
         src.set_min_output_buffer(int(16 * a.rate * 4e-3))     # whole code periods per work() call
         settings = list(a.settings) + (["biasT_ctrl=true"] if a.bias_t else [])
+        # Read back every setting written to the radio: a silently refused write (an active
+        # antenna left unpowered, the wrong port) looks exactly like "no satellites in the sky".
+        mismatch = []
         for kv in settings:
             k, v = kv.split("=", 1)
             src.write_setting(k, v)
-            print(f"setting {k} = {src.read_setting(k) if hasattr(src, 'read_setting') else v}", flush=True)
+            rb = src.read_setting(k) if hasattr(src, "read_setting") else None
+            print(f"setting {k}: wrote {v}, read back {rb}", flush=True)
+            if rb is not None and str(rb).strip().lower() != v.strip().lower():
+                mismatch.append(f"{k} wrote {v} read {rb}")
+        if a.antenna:
+            rb = src.get_antenna(0)
+            print(f"antenna: wanted {a.antenna}, read back {rb}", flush=True)
+            if rb != a.antenna:
+                mismatch.append(f"antenna wanted {a.antenna} read {rb}")
+        print(f"frequency read back {src.get_frequency(0) / 1e6:.3f} MHz, "
+              f"gain mode {'AGC' if src.get_gain_mode(0) else 'manual'}", flush=True)
+        if mismatch:
+            print("READBACK MISMATCH -- not starting: " + "; ".join(mismatch), flush=True)
+            return 2
         rx = gpsrx.receiver(a.rate, n_channels=a.channels, interval_s=a.interval, iono_file=a.iono_file,
                             fix_file=a.fix_file, eph_file=a.eph_file, hold=False, engine="cpp",
                             pll_bw_narrow=a.pll_narrow, smoothing=a.smoothing, kf_vel_sd=a.kf_vel_sd, lo_search_hz=a.lo_search, pll_order=a.pll_order, n_galileo=a.galileo,
