@@ -107,7 +107,7 @@ blocks:
     samp_rate: samp_rate
     n_slots: '6'
     interval_s: '100.0'
-    threshold: '2.5'
+    threshold: '1.5'
     n_noncoh: '100'
     snapshot_ms: '110'
     settle_s: '0.5'

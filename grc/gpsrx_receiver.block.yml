@@ -26,7 +26,7 @@ parameters:
   options: ['''auto''', '''cpp''', '''python''']
   option_labels: [C++ if built, C++ (live), Python (replay only)]
 - {id: interval_s, label: Search interval (s), dtype: real, default: '20.0'}
-- {id: threshold, label: Threshold, dtype: real, default: '2.5'}
+- {id: threshold, label: Threshold, dtype: real, default: '1.5'}
 - {id: iono_file, label: Iono file, dtype: file_open, default: ''''''}
 - {id: fix_file, label: Fix file, dtype: file_save, default: ''''''}
 - id: hold

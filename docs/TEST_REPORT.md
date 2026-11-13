@@ -59,7 +59,8 @@ independent position and is left to the owner.
 | `build/grc/gpsrx_replay_qt.py` + Sky Panel, 330 s wall | 8 | 7 satellites, rms 2.2 m, PDOP 2.4, scatter 13.9 m over 11; the panel draws the sky from the fix's az/el and shows no coordinate |
 
 Acquisition metric on air, 100 ms non-coherent: the seven real satellites 3.7-22.7, the best absent
-PRN 1.7; threshold 2.5. Search 6.7-7.0 s on one core.
+PRN 1.7; threshold 2.5. Search 6.7-7.0 s on one core. (Superseded 13 November: 4 ms coherent,
+threshold 1.5 - see "A more sensitive search" below.)
 
 Replay lesson: a file source runs as fast as its readers, and idle channels read fast - 30 s of
 capture streamed past during the first 7 s search and were never tracked. The Acquisition block's
@@ -376,6 +377,48 @@ wrote 61 epochs x 11 satellites and 11 ephemerides; georinex read both; our solv
 file's numbers alone** (raw code, no smoothing, no ionosphere), solved 61 of 61 epochs with a mean
 1.6 m from the receiver's own fixes. The check that matters - RTKLIB's `rnx2rtkp` on our files -
 waits for the Pi (Debian's `rtklib` package); neither Linux machine was on tonight.
+
+## A more sensitive search, and a weak channel's false slip (13 November)
+
+Prompted by a same-file comparison with OnAir's GNSS receiver (GPL-3; ideas only, no code): on a
+300 s attic capture it had all nine satellites within 5 s, where this receiver gave G03
+(38 dB-Hz) a channel at 82 s and G26 (36-37 dB-Hz) at 183 s. Positions agreed (means 4 m
+apart); this receiver's fixes were the steadier (3D scatter 1.8 m against 11.2 m) and three
+times faster to compute. The search was the gap.
+
+Measured on that capture, nine snapshots, 22 PRNs that were not in the sky (198 trials):
+
+| search (100 ms in all) | absent PRN, max metric | G03 | G26 at 20 s / 80 s |
+|---|---|---|---|
+| 1 ms coherent, 250 Hz bins | 1.26 | 1.7-3.3 | 1.28 / 1.23 |
+| 2 ms coherent, 250 Hz bins | 1.29 | 2.0-4.2 | 1.50 / 1.51 |
+| 4 ms coherent, 125 Hz bins | 1.27 | 2.5-4.6 | 1.79 / 1.68 |
+
+So the threshold of 2.5 left about 4 dB unused. Now: 4 ms coherent (`coh_ms`), threshold 1.5
+(Galileo unchanged: 2.5, one period). The search takes 9-10 s instead of 5 (twice the Doppler
+bins).
+
+| same capture, 12 channels | before | after |
+|---|---|---|
+| G03 / G26 tracked from | 82 s / 183 s | 2 s / 2 s |
+| satellites in the fix (median) | 8 | 10 (plus G13, G23, G02 at 31-34 dB-Hz) |
+| 3D scatter after 60 s | 1.8 m | 1.6 m |
+| first fix | 34.9 s | 34.9 s |
+
+**A defect it exposed.** G23 at 31.5 dB-Hz reported `slip` twice (its flip histogram is mostly
+noise at that level) on a capture with no gap, and one channel's `slip` reset the whole
+receiver's clock fit ("drift not yet fitted" at the end of the run). Now a single channel's
+slip drops only that channel's anchor and smoothing; the receiver-wide reset waits for a second
+channel to report one within 3 s, as a real gap makes every channel do (0.3-0.8 s apart,
+above). After: clock drift -813.4 ppb at the end, as without the weak satellites; resyncs 0.
+
+**Live, 13 November** (RSPdx, active antenna, 300 s recorded and replayed, then 300 s in real
+time): on the recording, old and new search give the same fixes (eight strong satellites; the
+36 dB-Hz one assigned at 2 s instead of 22 s), 3D scatter 3.9-4.0 m (0.7 m horizontal), first
+fix 18.9 s; OnAir on the same samples 11.2 m (5.9 m horizontal), first fix 39 s, mean 4 m
+away. In real time, 12 channels with a 10 s search every 20 s: no samples lost, no slips,
+265 fixes. Engine test added: a 35 dB-Hz synthetic satellite beside a 48 dB-Hz one is found at
+1.5 with 4 ms coherent and no absent PRN passes 1.4.
 
 ## Defects found by testing (all fixed)
 

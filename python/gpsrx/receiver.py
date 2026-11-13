@@ -24,7 +24,7 @@ from .pvt_solver import pvt_solver
 
 
 class receiver(gr.hier_block2):
-    def __init__(self, samp_rate=2.048e6, n_channels=8, interval_s=20.0, threshold=2.5, n_noncoh=100,
+    def __init__(self, samp_rate=2.048e6, n_channels=8, interval_s=20.0, threshold=1.5, n_noncoh=100,
                  pll_bw=18.0, dll_bw=2.0, iono_file="", fix_file="", average=15, hold=False, engine="auto",
                  eph_file="", pll_bw_narrow=15.0, dll_bw_narrow=0.5, coherent_ms=20, smoothing=100, kf_vel_sd=4.0, lo_search_hz=0.0, pll_order=3, n_galileo=0,
                  rinex_file="", mask_deg=0.0):

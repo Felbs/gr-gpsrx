@@ -39,7 +39,7 @@ parameters:
 - {id: slot0, label: First slot, dtype: int, default: '0'}
 - {id: n_slots, label: Channel slots, dtype: int, default: '8'}
 - {id: interval_s, label: Interval (s), dtype: real, default: '20.0'}
-- {id: threshold, label: Threshold, dtype: real, default: '2.5'}
+- {id: threshold, label: Threshold, dtype: real, default: '1.5'}
 - {id: n_noncoh, label: Non-coherent ms, dtype: int, default: '100', hide: part}
 - {id: snapshot_ms, label: Snapshot (ms), dtype: int, default: '110', hide: part}
 - {id: settle_s, label: First search after (s), dtype: real, default: '0.5', hide: part}

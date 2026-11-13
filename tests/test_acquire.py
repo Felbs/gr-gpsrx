@@ -50,3 +50,21 @@ def test_a_30_ppm_crystal_is_found_and_the_sky_with_it():
     assert set(got) == {3, 7, 12, 25}, sorted(got)
     for b in birds:
         assert abs(got[b["prn"]]["doppler_hz"] - b["doppler_hz"]) < 15.0
+
+
+def test_a_coherent_search_finds_a_weak_satellite_the_1ms_search_leaves():
+    """One strong satellite and one at 35 dB-Hz. With 4 ms added coherently before the power is
+    taken, the weak one clears a threshold of 1.5 and no absent PRN does; its metric is higher
+    than the 1 ms search gives it on the same samples."""
+    birds = [dict(prn=5, doppler_hz=-1830.0, code_phase_samples=400, cn0_dbhz=48),
+             dict(prn=19, doppler_hz=3170.0, code_phase_samples=1300, cn0_dbhz=35)]
+    x, _ = synth.sky(FS, 0.2, birds)
+    x = x.astype(np.complex128)
+    m1 = acquire.search(x, FS, n_noncoh=100)
+    m4 = acquire.search(x, FS, n_noncoh=100, coh=4)
+    assert m4[19]["metric"] > 1.2 * m1[19]["metric"], (m4[19]["metric"], m1[19]["metric"])
+    assert abs(m4[19]["code_phase"] - 1300) < 1.0 and abs(m4[19]["doppler_hz"] - 3170.0) <= 62.5, m4[19]
+    assert max(v["metric"] for p, v in m4.items() if p not in (5, 19)) < 1.4
+    got = {r["prn"]: r for r in acquire.sky(x, FS, threshold=1.5, n_noncoh=100, coh_ms=4)}
+    assert set(got) == {5, 19}, sorted(got)
+    assert abs(got[19]["doppler_hz"] - 3170.0) < 25.0, got[19]

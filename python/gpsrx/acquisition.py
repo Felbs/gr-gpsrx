@@ -30,9 +30,9 @@ from . import acquire
 
 
 class acquisition(gr.sync_block):
-    def __init__(self, samp_rate=2.048e6, n_slots=8, snapshot_ms=110, interval_s=20.0, threshold=2.5,
+    def __init__(self, samp_rate=2.048e6, n_slots=8, snapshot_ms=110, interval_s=20.0, threshold=1.5,
                  n_noncoh=100, prns=None, hold=False, settle_s=0.5, lo_search_hz=0.0, doppler_max=7000.0,
-                 system="GPS", slot0=0):
+                 system="GPS", slot0=0, coh_ms=4):
         gr.sync_block.__init__(self, name="gpsrx_acquisition", in_sig=[np.complex64], out_sig=None)
         self.fs = float(samp_rate)
         # hold: stop the stream while a search runs. For REPLAY: a file source runs as fast as its
@@ -57,7 +57,15 @@ class acquisition(gr.sync_block):
             self.signal = gale1.SIGNAL_E1B
         self.snap_n = int(round(self.fs * snapshot_ms * 1e-3))
         self.interval = float(interval_s)
-        self.threshold = float(threshold)
+        # threshold: peak over second peak. Measured on an attic capture (198 searches of PRNs that
+        # were not in the sky): the metric of an absent satellite never passed 1.29, with 1, 2 or
+        # 4 ms coherent. 2.5 (the old default) therefore left ~4 dB of sensitivity unused: a
+        # 38 dB-Hz satellite waited 80 s for a channel and a 36 dB-Hz one 180 s. 1.5 with 4 ms
+        # coherent finds them at the first or second search; a false alarm costs one channel for
+        # half a second (it never locks and reports 'lost'). Galileo (no coherent sum across its
+        # 4 ms symbols, not measured this way) keeps 2.5.
+        self.threshold = float(threshold) if self.system == "GPS" else max(float(threshold), 2.5)
+        self.coh_ms = int(coh_ms)
         self.n_noncoh = int(n_noncoh)
         self.prns = list(prns) if prns else (list(range(1, 37)) if self.system == "GAL" else acquire.ALL_PRNS)
         self.message_port_register_in(pmt.intern("status"))
@@ -118,11 +126,12 @@ class acquisition(gr.sync_block):
         t = time.time()
         xs = snap.astype(np.complex128)
         if self.lo_search_hz > 0 and self.lo_offset_hz is None:
-            off, n = acquire.lo_offset(xs, self.fs, span_hz=self.lo_search_hz, prns=self.prns, threshold=self.threshold)
+            off, n = acquire.lo_offset(xs, self.fs, span_hz=self.lo_search_hz, prns=self.prns,
+                                       threshold=max(self.threshold, 2.5))      # the coarse 1 ms pass: its own, proven, threshold
             if n:
                 self.lo_offset_hz = off
         found = acquire.sky(xs, self.fs, threshold=self.threshold, n_noncoh=self.n_noncoh, prns=self.prns,
-                            signal=self.signal, centre_hz=self.lo_offset_hz or 0.0,
+                            signal=self.signal, centre_hz=self.lo_offset_hz or 0.0, coh_ms=self.coh_ms,
                             # the median of the found satellites can sit 5 kHz from the LO, a satellite
                             # another 5 kHz beyond it: widen the window once an offset is in use
                             doppler_max=self.doppler_max + (3000.0 if self.lo_offset_hz else 0.0))

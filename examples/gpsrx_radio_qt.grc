@@ -129,7 +129,7 @@ blocks:
     bus_structure: null
     coordinate:
     - 1240
-    - 100
+    - 160
     rotation: 0
     state: enabled
 - name: src
@@ -155,7 +155,7 @@ blocks:
     bus_structure: null
     coordinate:
     - 8
-    - 280
+    - 340
     rotation: 0
     state: enabled
 - name: rx
@@ -164,7 +164,7 @@ blocks:
     samp_rate: samp_rate
     n_channels: '8'
     interval_s: '20.0'
-    threshold: '2.5'
+    threshold: '1.5'
     iono_file: '""'
     fix_file: fix_file
     hold: 'False'
@@ -181,7 +181,7 @@ blocks:
     bus_structure: null
     coordinate:
     - 560
-    - 260
+    - 320
     rotation: 0
     state: enabled
 - name: spectrum
@@ -200,7 +200,7 @@ blocks:
     bus_structure: null
     coordinate:
     - 330
-    - 40
+    - 150
     rotation: 0
     state: enabled
 - name: panel
@@ -214,8 +214,8 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate:
-    - 900
-    - 260
+    - 1010
+    - 320
     rotation: 0
     state: enabled
 - name: private
@@ -247,7 +247,7 @@ blocks:
     bus_structure: null
     coordinate:
     - 1440
-    - 100
+    - 160
     rotation: 0
     state: enabled
 - name: bias_t_snippet
@@ -265,8 +265,8 @@ blocks:
     bus_source: false
     bus_structure: null
     coordinate:
-    - 24
-    - 420
+    - 8
+    - 490
     rotation: 0
     state: enabled
 connections:

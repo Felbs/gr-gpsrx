@@ -90,6 +90,8 @@ class pvt_solver(gr.basic_block):
         # the timing product: (sample, GPS time) pairs from recent fixes -> clock drift, next PPS
         self._time_hist = []
         self.n_resync = 0                   # stream discontinuities (samples lost) detected and recovered from
+        self.n_chan_slips = 0               # single channels whose bit grid moved (a stream gap, or a weak satellite)
+        self._slip_at, self._resync_at = {}, 0.0
         self._clock_prev = None             # (epoch_sample, clock_offset_s, drift) of the last valid fix
         # RINEX 3 output (rinex.py): the observables of every valid fix to <rinex_file>, the decoded
         # ephemerides to the same name with .nav - for RTKLIB and anyone who wants to check our numbers
@@ -197,9 +199,21 @@ class pvt_solver(gr.basic_block):
                     self.nav[key].pop("anchor", None)
                     self.hatch.pop(key[1], None)
                 if d.get("what") == "slip":
-                    self.n_resync += 1
-                    self._time_hist = []
-                    self._clock_prev = None
+                    # A stream that lost samples moves EVERY channel's grid, each within a few
+                    # hundred ms of the others. One channel alone is that channel's own trouble:
+                    # a 31 dB-Hz satellite's flip histogram is mostly noise and "slipped" twice in
+                    # 300 s of a gap-free capture (measured), which used to throw away the clock
+                    # fit of the whole receiver. Its anchor is dropped above either way; the
+                    # receiver-wide reset waits for a second channel to say the same.
+                    now = time.time()
+                    self.n_chan_slips += 1
+                    others = [s for s, t in self._slip_at.items() if s != slot and now - t < 3.0]
+                    self._slip_at[slot] = now
+                    if others and now - self._resync_at > 3.0:
+                        self._resync_at = now
+                        self.n_resync += 1
+                        self._time_hist = []
+                        self._clock_prev = None
 
     def on_obs(self, msg):
         d = pmt.to_python(msg)

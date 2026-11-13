@@ -47,17 +47,25 @@ the peak. The detection metric is peak over second peak, excluding one chip eith
 
 ![acquisition map](img/walk_2_acquisition.png)
 
-On real air (attic antenna, 100 ms non-coherent) the satellites present scored 3.7-22.7 and the
-strongest absent PRN 1.7; the threshold is 2.5. The coarse Doppler bin is 250 Hz, wider than
-the tracking loop can pull in, so each hit is refined to ~10 Hz by an FFT of 100 ms of squared
-prompts (squaring removes the data bits).
+The live search adds four milliseconds *coherently* before taking the power (`coh_ms`; the
+carrier must then run on from one millisecond to the next, and the Doppler bins halve to 125 Hz
+because a 4 ms sum resolves 250 Hz). Each doubling is worth about 3 dB on a weak satellite; a
+data bit that flips inside a group spoils that one group, one in ten.
+
+On real air (attic antenna, 100 ms in all) a PRN that was not in the sky never scored above
+1.29 in 198 searches, with 1, 2 or 4 ms coherent; the threshold is 1.5 (it was 2.5 until
+November 2026, which made a 38 dB-Hz satellite wait 80 s for a channel and a 36 dB-Hz one
+180 s; see TEST_REPORT). A false alarm costs one channel for half a second: it never locks and
+reports `lost`. Galileo keeps 2.5 and one period (its data symbol is one period long). The
+coarse Doppler bin is wider than the tracking loop can pull in, so each hit is refined to
+~10 Hz by an FFT of 100 ms of squared prompts (squaring removes the data bits).
 
 **What acquisition tells you is where the code WAS.** The search takes seconds; by the time a
 channel gets the assignment the code start it names is seconds in the past. The channel wraps it
 forward - with the *Doppler-shifted* code period, because the code repeats 3 chips/s fast at
 5 kHz of Doppler and the nominal period would be 22 chips wrong after a 7 s search (measured).
 
-*Knobs:* `interval_s` (how often to search again), `threshold`, `lo_search_hz` (a cheap crystal -
+*Knobs:* `interval_s` (how often to search again), `threshold`, `coh_ms`, `lo_search_hz` (a cheap crystal -
 an RTL-SDR - can sit 47 kHz off: one wide coarse pass finds the offset and every later search is
 centred on it), `hold` (replay only: pause the file while a search runs, and start each channel
 on an exact sample so the run is deterministic).
