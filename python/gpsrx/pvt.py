@@ -326,8 +326,8 @@ def hatch_smooth(entries, state, fs, s_ref, M=100, slip_m=30.0):
     its nominal, so the carrier's rate differs from the code's by a constant that is COMMON to
     every satellite (-3.1 m/s here, measured: the same on all seven). Harmless while every
     filter has the same age; when one satellite restarts it becomes a differential error of
-    tens of metres (28 m scatter, measured). So the median code-minus-carrier rate across the
-    satellites is removed from the carrier increment each epoch: what is left is per-satellite
+    tens of metres (28 m scatter, measured). So the common code-minus-carrier rate across the
+    satellites (the mean of those within slip_m of the median) is removed from the carrier increment each epoch: what is left is per-satellite
     noise, which is what the filter is for. A jump of more than slip_m between the code range
     and the corrected prediction is a cycle slip or a re-assignment: that satellite restarts.
     `state` is per PRN and persists across epochs; entries need t_sv (slid to s_ref),
@@ -341,14 +341,34 @@ def hatch_smooth(entries, state, fs, s_ref, M=100, slip_m=30.0):
         d = (pr - st["pr_raw"]) - (phase_m - st["phase_m"]) if st is not None else None
         raw.append((e, pr, phase_m, st, d))
     ds = [d for _, _, _, _, d in raw if d is not None and abs(d) < 3 * slip_m]
-    common = float(np.median(ds)) if len(ds) >= 3 else 0.0
-    out = []
+    if len(ds) >= 3:
+        # the median only says which satellites have not slipped; the common term is their MEAN. A median is
+        # not linear: the medians of the epoch-to-epoch changes do not add up to the change of anything, and
+        # their running sum wanders (5-10 m a minute, measured in OnAir's simulator when this smoothing was
+        # ported there). The mean of the changes is the change of the mean and stays within the code noise.
+        med = float(np.median(ds))
+        ok = [d for d in ds if abs(d - med) < slip_m]
+        common = float(np.mean(ok)) if ok else med
+    else:
+        common = 0.0
+    rows = []
     for e, pr, phase_m, st, d in raw:
         if st is not None and d is not None and abs(d - common) < slip_m:
             n = min(st["n"] + 1, M)
             pr_s = pr / n + (n - 1) / n * (st["pr_s"] + phase_m - st["phase_m"] + common)
         else:
             n, pr_s = 1, pr
+        rows.append([e, pr, phase_m, n, pr_s])
+    # re-anchor: what is left of the common term's errors sits in every running filter alike, harmless until a
+    # satellite joins on its bare code range. So the mean of (smoothed - code) over the running filters is taken
+    # out each epoch: the satellites keep their smoothing against each other (what steadies the position) and the
+    # set as a whole follows its code ranges. (GPS L1 and Galileo E1 share one carrier, so they are one group.)
+    run = [r_[4] - r_[1] for r_ in rows if r_[3] >= 2]
+    lag = float(np.mean(run)) if run else 0.0
+    out = []
+    for e, pr, phase_m, n, pr_s in rows:
+        if n >= 2:
+            pr_s -= lag
         state[(e.get("sys", "GPS"), e["prn"])] = {"n": n, "pr_s": pr_s, "phase_m": phase_m, "pr_raw": pr}
         out.append(dict(e, t_sv=t_ref - pr_s / C, smoothed=n))
     return out
