@@ -61,7 +61,7 @@ class pvt_solver(gr.basic_block):
         self.hatch_m = int(smoothing)
         self.hatch = {}
         # Kalman filter on the fixes (constant velocity); 0 = off
-        self.kf = pvt.PositionFilter(vel_sd=kf_vel_sd) if kf_vel_sd > 0 else None
+        self.kf = pvt.StillHold(vel_sd=kf_vel_sd) if kf_vel_sd > 0 else None
         self.min_interval = float(min_interval_s)
         self.message_port_register_in(pmt.intern("obs"))
         self.message_port_register_in(pmt.intern("nav"))
@@ -280,7 +280,7 @@ class pvt_solver(gr.basic_block):
                 self.hatch.clear()
                 self._time_hist = []
                 if self.kf is not None:
-                    self.kf = pvt.PositionFilter(vel_sd=self.kf.q_v)
+                    self.kf = pvt.StillHold(vel_sd=self.kf.q_v)
                 self.fixes = []
                 self.n_resync += 1
                 self.message_port_pub(pmt.intern("fix"), pmt.to_pmt(dict(
@@ -300,7 +300,8 @@ class pvt_solver(gr.basic_block):
             if self.kf is not None and fx["valid"]:
                 xk, reset = self.kf.update(fx["epoch_sample"] / self.fs, fx["ecef"], np.array(fx.get("cov_ecef")))
                 kf_out = dict(ecef_kf=xk[:3].tolist(), llh_kf=list(pvt.ecef_to_llh(xk[:3])),
-                              vel_ecef=xk[3:].tolist(), speed_mps=float(np.linalg.norm(xk[3:])), kf_reset=bool(reset))
+                              vel_ecef=xk[3:].tolist(), speed_mps=float(np.linalg.norm(xk[3:])), kf_reset=bool(reset),
+                              still=bool(getattr(self.kf, "still", False)))
             if fx["valid"]:
                 self.fixes.append(fx["ecef"])
                 self.fixes = self.fixes[-self.average:]

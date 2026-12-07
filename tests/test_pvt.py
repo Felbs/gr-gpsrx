@@ -256,3 +256,31 @@ def test_elevation_mask_leaves_low_satellites_out_when_enough_remain():
     # a mask that would leave fewer than four is ignored, not obeyed
     fx_all = pvt.solve(entries, mask_deg=89.0)
     assert fx_all["masked"] == [] and fx_all["n"] == len(entries)
+
+
+def test_still_hold_averages_a_fixed_antenna_and_lets_go_when_it_moves():
+    """StillHold: a fixed antenna's wandering fixes are held to their average; a walk and a drive are followed."""
+    rng = np.random.default_rng(3)
+    base = np.array([1113000.0, -4842000.0, 3985000.0])           # a point near the ellipsoid (no real site)
+    la, lo, _ = pvt.ecef_to_llh(base)
+    la, lo = np.radians(la), np.radians(lo)
+    east = np.array([-np.sin(lo), np.cos(lo), 0.0])
+    T = np.arange(0.0, 300.0, 1.0)
+    wander = np.cumsum(rng.normal(0, 0.08, (len(T), 3)), axis=0)   # slow multipath-like wander, metres
+    P = base + wander - wander.mean(0) + rng.normal(0, 0.6, (len(T), 3))
+    f = pvt.StillHold()
+    X = np.array([f.update(t, z, np.eye(3))[0][:3] for z, t in zip(P, T)])
+    m = T > 60
+    assert f.still
+    assert np.linalg.norm((X[m] - base).std(0)) < 0.7 * np.linalg.norm((P[m] - base).std(0))
+    for speed, worst in ((1.5, 4.0), (15.0, 20.0)):
+        Pm = P.copy()
+        mv = T > 150
+        Pm[mv] += np.outer((T[mv] - 150) * speed, east)
+        f = pvt.StillHold()
+        X = np.array([f.update(t, z, np.eye(3))[0][:3] for z, t in zip(Pm, T)])
+        track = np.where(T > 150, (T - 150) * speed, 0.0)
+        err = np.abs((X - base) @ east - track)
+        assert err[(T > 150) & (T < 200)].max() < worst, (speed, err.max())
+        assert np.median(err[T > 200]) < 1.0
+        assert not f.still
