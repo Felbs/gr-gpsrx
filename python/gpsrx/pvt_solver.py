@@ -152,7 +152,13 @@ class pvt_solver(gr.basic_block):
                     ent["borrowed"] = True
                     self.n_borrowed += 1
             if "iono" in d and ent["sys"] == "GPS":
-                self.iono, self.iono_src = {"a": list(d["iono"]["a"]), "b": list(d["iono"]["b"])}, "decoded"
+                new = {"a": list(d["iono"]["a"]), "b": list(d["iono"]["b"])}
+                # the fixes move by metres (mostly height) when the ionosphere terms first arrive or change: a held
+                # average started before would carry the old fixes for the rest of the session (measured on five
+                # 30-minute runs: 1.7-3.1 m high, 0.5 m with a restart here)
+                if new != self.iono and self.kf is not None:
+                    self.kf = pvt.StillHold(vel_sd=self.kf.q_v)
+                self.iono, self.iono_src = new, "decoded"
 
     def _timing(self, fx):
         """GPS time at the fix's receive sample, the sample clock's drift, and the sample index of the
