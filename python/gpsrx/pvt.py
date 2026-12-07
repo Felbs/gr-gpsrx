@@ -517,7 +517,8 @@ class StillHold:
     than `still_mps` - and then holds a running average of the fixes (a Kalman filter on position alone, with
     `q_static` m/sqrt(s) of process noise, so the average still forgets slowly). It lets go the moment the
     antenna moves: horizontal speed over the last `move_win` fixes above `move_mps`, or `leave_n` fixes in a
-    row whose horizontal distance from the average is beyond `leave_sig` sigma (the moving filter is then re-
+    row whose horizontal distance from the average is beyond `leave_sig` sigma, or a slow creep: horizontal speed
+    over the last `creep_win` fixes above `creep_mps` (the moving filter is then re-
     started on those last fixes, so it does not lag). Height is left out of both tests: a fixed antenna's height
     wanders most, and people and cars move sideways.
     Measured on three recordings of a fixed antenna (Aug, Nov 13, Dec 6 2026; 3D scatter after the first minute):
@@ -526,12 +527,13 @@ class StillHold:
     and 0.1 m after; a creep of 0.3 m/s takes a few seconds to be noticed (worst 8.5 m)."""
 
     def __init__(self, vel_sd=4.0, q_static=0.003, r_m=1.5, win=20, still_mps=0.15, move_win=4, move_mps=0.8,
-                 leave_sig=4.0, leave_n=2):
+                 leave_sig=4.0, leave_n=2, creep_win=10, creep_mps=0.3):
         self.vel_sd = float(vel_sd)
         self.q_v = self.vel_sd                    # the attribute callers read for PositionFilter's process noise
         self.q_s, self.r = float(q_static), float(r_m)
         self.win, self.still_mps, self.move_win, self.move_mps = int(win), float(still_mps), int(move_win), float(move_mps)
         self.leave_sig, self.leave_n = float(leave_sig), int(leave_n)
+        self.creep_win, self.creep_mps = int(creep_win), float(creep_mps)
         self.cv = PositionFilter(vel_sd=self.vel_sd)
         self.still = False
         self.x = self.P = self.t = None
@@ -557,13 +559,15 @@ class StillHold:
         Z, T = np.array(self.hz), np.array(self.ht)
         if self.still:
             v = np.linalg.norm(self.EN @ self._slope(Z[-self.move_win:], T[-self.move_win:])) if len(Z) >= self.move_win else 0.0
+            creep = (np.linalg.norm(self.EN @ self._slope(Z[-self.creep_win:], T[-self.creep_win:]))
+                     if len(Z) >= self.creep_win else 0.0)
             dt = max(t - self.t, 1e-3)
             Pp = self.P + np.eye(3) * self.q_s ** 2 * dt
             y = z - self.x
             S = Pp + np.eye(3) * self.r ** 2
             yh, Sh = self.EN @ y, self.EN @ S @ self.EN.T
             self.bad = self.bad + 1 if float(yh @ np.linalg.solve(Sh, yh)) * 1.5 > 3 * self.leave_sig ** 2 else 0
-            if self.bad >= self.leave_n or v > self.move_mps:
+            if self.bad >= self.leave_n or v > self.move_mps or creep > self.creep_mps:
                 self.still = False
                 self.cv = PositionFilter(vel_sd=self.vel_sd)
                 for zz, tt, cc in zip(Z[-self.move_win:], T[-self.move_win:], self.hc[-self.move_win:]):

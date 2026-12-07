@@ -273,7 +273,7 @@ def test_still_hold_averages_a_fixed_antenna_and_lets_go_when_it_moves():
     m = T > 60
     assert f.still
     assert np.linalg.norm((X[m] - base).std(0)) < 0.7 * np.linalg.norm((P[m] - base).std(0))
-    for speed, worst in ((1.5, 4.0), (15.0, 20.0)):
+    for speed, worst in ((0.3, 5.0), (1.5, 4.0), (15.0, 20.0)):
         Pm = P.copy()
         mv = T > 150
         Pm[mv] += np.outer((T[mv] - 150) * speed, east)
