@@ -284,3 +284,10 @@ def test_still_hold_averages_a_fixed_antenna_and_lets_go_when_it_moves():
         assert err[(T > 150) & (T < 200)].max() < worst, (speed, err.max())
         assert np.median(err[T > 200]) < 1.0
         assert not f.still
+
+
+def test_clock_correction_takes_off_the_group_delay():
+    """L1 C/A user: the broadcast clock is for the L1/L2 iono-free combination; T_GD comes off it."""
+    eph = dict(toc=1000.0, af0=1e-4, af1=1e-11, af2=0.0, e=0.01, sqrtA=5153.6, M0=0.3, deltaN=4e-9, toe=1000.0)
+    base = pvt.clock_corr(eph, 1500.0)
+    assert abs(pvt.clock_corr(dict(eph, TGD=-1.0e-8), 1500.0) - (base + 1.0e-8)) < 1e-15

@@ -77,10 +77,14 @@ def sat_ecef(eph, t):
 
 
 def clock_corr(eph, t_sv):
-    """SV clock offset (s) incl. the relativistic term. t_gps = t_sv - clock_corr."""
+    """SV clock offset (s) incl. the relativistic term, for a single-frequency L1 C/A user: minus the
+    broadcast group delay T_GD (IS-GPS-200 20.3.3.3.3.2; the clock terms are for the L1/L2
+    ionosphere-free combination). T_GD is -14..+7 ns on today's satellites, -4..+2 m of range that
+    moved each session's mean position with the satellites in view. Galileo's BGD(E1,E5b) is already
+    folded into its af0 (nav_gal.py) and it carries no "TGD". t_gps = t_sv - clock_corr."""
     dt = _wrap_week(t_sv - eph["toc"])
     dtr = F_REL * eph["e"] * eph["sqrtA"] * np.sin(ecc_anomaly(eph, t_sv))
-    return eph["af0"] + eph["af1"] * dt + eph["af2"] * dt * dt + dtr
+    return eph["af0"] + eph["af1"] * dt + eph["af2"] * dt * dt + dtr - eph.get("TGD", 0.0)
 
 
 def ecef_to_llh(p):
