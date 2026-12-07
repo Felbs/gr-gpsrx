@@ -374,6 +374,36 @@ def hatch_smooth(entries, state, fs, s_ref, M=100, slip_m=30.0):
     return out
 
 
+CN0_AVG_FIXES = 20             # the C/N0 that weights a satellite is averaged over about this many fixes
+
+
+def steady_cn0(entries, state, k_avg=CN0_AVG_FIXES):
+    """The C/N0 used for WEIGHTING, averaged per satellite over ~k_avg fixes. The channel's own estimate follows
+    a 0.2 s average and jumps by a dB or two from one fix to the next; through the C/N0 term of the weight that
+    moved every satellite's share of the solution each second, and with ranges that carry their own steady
+    multipath errors the position jumped with it (live 2026-12-06: fix-to-fix 0.34 m with it, 0.13 m with the
+    weight on elevation alone). The state lives in the same per-receiver dict as the Hatch filters, under
+    ("cn0", sys, prn); a satellite gone for more than one fix starts again."""
+    out = []
+    for e in entries:
+        c = float(e.get("cn0_db", 0.0) or 0.0)
+        key = ("cn0", e.get("sys", "GPS"), e["prn"])
+        st = state.get(key)
+        if c <= 0:
+            out.append(e)
+            continue
+        if st is not None and e.get("epoch_sample") is not None and st["seen"] is not None \
+                and 0 < e["epoch_sample"] - st["seen"] < 2.5 * st.get("step", 1e18):
+            n = min(st["n"] + 1, k_avg)
+            v = st["v"] + (c - st["v"]) / n
+            step = e["epoch_sample"] - st["seen"]
+        else:
+            n, v, step = 1, c, st.get("step", 1e18) if st else 1e18
+        state[key] = {"n": n, "v": v, "seen": e.get("epoch_sample"), "step": step}
+        out.append(dict(e, cn0_db=v))
+    return out
+
+
 def fix_from_channels(channels, fs, iono=None, hatch=None, hatch_m=100, mask_deg=0.0):
     """channels: list of {prn, eph, anchor:(epochs, tow), obs:{epochs, code_phase, sample_abs,
     carrier_hz}}. The whole path: transmit times, common instant, solve."""
@@ -390,6 +420,8 @@ def fix_from_channels(channels, fs, iono=None, hatch=None, hatch_m=100, mask_deg
         return None
     s_ref, entries = refer_to_common_sample(entries, fs)
     raw = entries
+    if hatch is not None:
+        entries = steady_cn0(entries, hatch)
     if hatch is not None and hatch_m > 1 and all("carrier_cycles" in e for e in entries):
         entries = hatch_smooth(entries, hatch, fs, s_ref, M=hatch_m)
     fx = solve(entries, iono=iono, mask_deg=mask_deg)
