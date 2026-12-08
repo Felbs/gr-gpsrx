@@ -291,3 +291,18 @@ def test_clock_correction_takes_off_the_group_delay():
     eph = dict(toc=1000.0, af0=1e-4, af1=1e-11, af2=0.0, e=0.01, sqrtA=5153.6, M0=0.3, deltaN=4e-9, toe=1000.0)
     base = pvt.clock_corr(eph, 1500.0)
     assert abs(pvt.clock_corr(dict(eph, TGD=-1.0e-8), 1500.0) - (base + 1.0e-8)) < 1e-15
+
+
+def test_iono_set_in_use_is_the_majority_and_does_not_flip_on_a_tie():
+    """Satellites can carry two different ionosphere sets for a while; the one in use must not alternate."""
+    a, b = ((1.0, 2.0), (3.0,)), ((1.5, 2.0), (3.0,))
+    assert pvt.iono_in_use({5: a}) == a
+    assert pvt.iono_in_use({5: a, 7: b}, current=a) == a          # a tie keeps the set in use
+    assert pvt.iono_in_use({5: a, 7: b}, current=b) == b
+    assert pvt.iono_in_use({5: a, 7: b, 9: b}, current=a) == b    # the majority wins
+    use, changes = None, 0
+    for prn in [5, 7, 9, 11] * 50:                                # two against two, a message from each in turn
+        new = pvt.iono_in_use({5: a, 7: b, 9: a, 11: b}, current=use)
+        changes += new != use
+        use = new
+    assert changes == 1

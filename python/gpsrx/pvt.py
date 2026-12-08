@@ -512,6 +512,16 @@ class PositionFilter:
         self.t = t
         return self.x.copy(), False
 
+def iono_in_use(by_prn, current=None):
+    """Which Klobuchar set to use when the satellites do not all carry the same one (an upload reaches them one
+    at a time): the set most satellites carry; on a tie the one already in use, so the model does not flip
+    between two sets with every subframe. `by_prn`: prn -> set (any hashable); returns one of the sets."""
+    votes = {}
+    for s in by_prn.values():
+        votes[s] = votes.get(s, 0) + 1
+    return max(votes, key=lambda s: (votes[s], s == current))
+
+
 class StillHold:
     """The position output: PositionFilter while the antenna moves, a long average while it stands still.
 
